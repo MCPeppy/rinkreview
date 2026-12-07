@@ -44,16 +44,25 @@ SEGMENTS: dict[int, tuple[int, ...]] = {
     8: (1, 1, 1, 1, 1, 1, 1),
     9: (1, 1, 1, 1, 0, 1, 1),
 }
-_PATTERNS = np.array([SEGMENTS[d] for d in range(10)], dtype=np.float32)
+# Common alternate glyphs: 9 without the bottom bar (Chisago Lakes Main draws it this way),
+# 6 without the top bar, 7 with the upper-left bar.
+VARIANTS: tuple[tuple[int, tuple[int, ...]], ...] = (
+    (9, (1, 1, 1, 0, 0, 1, 1)),
+    (6, (0, 0, 1, 1, 1, 1, 1)),
+    (7, (1, 1, 1, 0, 0, 1, 0)),
+)
+_DIGITS = [d for d in range(10)] + [d for d, _ in VARIANTS]
+_PATTERNS = np.array([SEGMENTS[d] for d in range(10)] + [p for _, p in VARIANTS], dtype=np.float32)
 
-# Sample regions per segment, as (x0, y0, x1, y1) fractions of the digit box.
+# Sample regions per segment, as (x0, y0, x1, y1) fractions of the digit box. The side strips
+# are ~28% wide so a thin stroke on a small digit (a 4 px "1" in a 9 px cell) still lands inside.
 _REGIONS = {
     "a": (0.25, 0.00, 0.75, 0.12),
-    "b": (0.78, 0.12, 1.00, 0.42),
-    "c": (0.78, 0.58, 1.00, 0.88),
+    "b": (0.72, 0.12, 1.00, 0.42),
+    "c": (0.72, 0.58, 1.00, 0.88),
     "d": (0.25, 0.88, 0.75, 1.00),
-    "e": (0.00, 0.58, 0.22, 0.88),
-    "f": (0.00, 0.12, 0.22, 0.42),
+    "e": (0.00, 0.58, 0.28, 0.88),
+    "f": (0.00, 0.12, 0.28, 0.42),
     "g": (0.25, 0.44, 0.75, 0.56),
 }
 
@@ -66,8 +75,11 @@ def binarize(roi_bgr: np.ndarray) -> np.ndarray:
 
     v = roi_bgr.max(axis=2) if roi_bgr.ndim == 3 else roi_bgr
     v = cv2.GaussianBlur(v.astype(np.uint8), (3, 3), 0)
-    _, b = cv2.threshold(v, 0, 1, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
-    return b.astype(np.uint8)
+    otsu, _ = cv2.threshold(v, 0, 1, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+    # Lit LEDs are the brightest thing on the board. On a real board Otsu alone also lights the
+    # painted lettering ("HOME", "PERIOD") and the frame around the clock, which merge into digits.
+    thr = max(float(otsu), 0.75 * float(np.percentile(v, 99.5)))
+    return (v > thr).astype(np.uint8)
 
 
 def _shear(img: np.ndarray, skew: float) -> np.ndarray:
@@ -103,11 +115,14 @@ def classify_segments(fill: np.ndarray, blank_max: float = 0.12) -> DigitRead:
         return DigitRead(None, float(1.0 - fill.max() / blank_max * 0.5))
     soft = np.clip((fill - 0.15) / 0.5, 0.0, 1.0)  # a segment 65%+ lit counts as fully on
     d = np.abs(_PATTERNS - soft[None, :]).sum(axis=1)  # L1 distance to each ideal pattern
-    order = np.argsort(d)
-    best, second = d[order[0]], d[order[1]]
+    order = np.argsort(d, kind="stable")
+    best_digit = _DIGITS[order[0]]
+    best = d[order[0]]
+    # runner-up = the closest pattern of a *different* digit (variants of the same digit don't compete)
+    second = next(d[i] for i in order[1:] if _DIGITS[i] != best_digit)
     # margin-based confidence: 1 when the runner-up is far, 0 when tied
     conf = float(np.clip(second - best, 0.0, 1.0)) * float(np.clip(1.0 - best / 2.0, 0.0, 1.0))
-    return DigitRead(int(order[0]), conf)
+    return DigitRead(int(best_digit), conf)
 
 
 class PixelTemplates:
@@ -226,7 +241,14 @@ def iter_roi_frames(video: str | Path, roi: tuple[int, int, int, int], fps: floa
     cmd = [ff, "-v", "error", "-nostdin"]
     if hwaccel:
         cmd += ["-hwaccel", "cuda"]
-    cmd += ["-i", str(video), "-vf", f"fps={fps},crop={w}:{h}:{x0}:{y0}", "-f", "rawvideo", "-pix_fmt", "bgr24", "-"]
+    # Convert to bgr24 *before* cropping: cropping yuv420p rounds odd sizes/offsets down to even
+    # (a 173 px ROI comes out 172 px), and the fixed-size reads below would then drift a row per frame.
+    # fps=N fills output slot i with the *last* input frame in [i-0.5, i+0.5)/N, i.e. ~0.45 s late at
+    # 1 Hz. Shifting pts by just under half a slot makes slot i the last frame at or before i/N, so
+    # the yielded time matches the frame shown (within one source frame).
+    shift = 0.49 / fps
+    cmd += ["-i", str(video), "-vf", f"setpts=PTS+{shift:.4f}/TB,fps={fps},format=bgr24,crop={w}:{h}:{x0}:{y0}",
+            "-f", "rawvideo", "-pix_fmt", "bgr24", "-"]
     p = subprocess.Popen(cmd, stdout=subprocess.PIPE)
     n = w * h * 3
     i = 0

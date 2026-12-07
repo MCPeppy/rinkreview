@@ -233,6 +233,7 @@ def build_proxies(store: GameStore, *, encoder: str = "auto", progress: Optional
     seams = store.doc.get("sync", {}).get("seams", [])
     offsets = {e["source"]: e["offset"] for e in store.doc.get("sync", {}).get("map", [])}
     out = []
+    jobs = []
     for feed, name in (("pano", "pano_full.mp4"), ("tracked", "trk_full.mp4")):
         chunks = sorted((s for s in store.doc["sources"] if s["feed"] == feed), key=lambda s: s["chunk"])
         if not chunks:
@@ -246,7 +247,13 @@ def build_proxies(store: GameStore, *, encoder: str = "auto", progress: Optional
             inp.media_v0 = _v0(store, c)
         dst = pdir / name
         _say(progress, f"building {name} ({len(inputs)} chunks, {encoder})")
-        proxy_mod.run(proxy_mod.proxy_cmd(inputs, dst, encoder=encoder, with_audio=True))
+        jobs.append((feed, name, chunks, segs, dst, proxy_mod.proxy_cmd(inputs, dst, encoder=encoder, with_audio=True)))
+    # Encoding is NVENC-bound; the RTX 4080 SUPER has two NVENC engines, so build the feeds in parallel.
+    from concurrent.futures import ThreadPoolExecutor
+
+    with ThreadPoolExecutor(max_workers=max(1, len(jobs))) as ex:
+        list(ex.map(lambda j: proxy_mod.run(j[5]), jobs))
+    for feed, name, chunks, segs, dst, _cmd in jobs:
         pr = probe_mod.probe(dst)
         expected = sum(s["duration"] for s in segs)
         frame = 1.0 / 30

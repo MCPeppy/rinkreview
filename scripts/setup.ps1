@@ -55,12 +55,16 @@ Step "Visual Studio 2022 (.NET 4.8 targeting pack + C++/CLI)"
 $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
 $msbuild = $null
 if (Test-Path $vswhere) {
-  $vs = & $vswhere -latest -products * -requires Microsoft.Component.MSBuild -property installationPath
+  # Pick an install that has the .NET 4.8 targeting pack, not just the newest one: a newer
+  # Build Tools install (e.g. VS 18) would win with -latest and can't build Kinovea.
+  $vs = & $vswhere -latest -products * -requires Microsoft.Component.MSBuild Microsoft.Net.Component.4.8.TargetingPack -property installationPath | Select-Object -First 1
   if ($vs) {
     $msbuild = Join-Path $vs "MSBuild\Current\Bin\MSBuild.exe"
     Ok "VS at $vs"
-    $cli = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.CLI.Support -property installationPath
-    if (-not $cli) { Warn "C++/CLI support missing: VS Installer > Modify > Desktop C++ > 'C++/CLI support'" }
+    # vswhere's C++/CLI component check gives false negatives (Kinovea builds fine on Shockwave
+    # without it being reported), so this is only a hint if the C++/CLI projects fail.
+    $cli = & $vswhere -all -products * -requires Microsoft.VisualStudio.Component.VC.CLI.Support -property installationPath | Where-Object { $_ -eq $vs }
+    if (-not $cli) { Warn "vswhere doesn't report C++/CLI support. If Kinovea.Video.FFMpeg fails to build: VS Installer > Modify > Desktop C++ > 'C++/CLI support (v143)'" }
   }
 }
 if (-not $msbuild) {
@@ -76,7 +80,23 @@ if ($Kinovea) {
   $sln = Get-ChildItem kinovea-rink -Recurse -Filter "Kinovea.VS2019.sln" | Select-Object -First 1
   if (-not $sln) { throw "Kinovea.VS2019.sln not found under kinovea-rink" }
   if (-not $msbuild) { throw "MSBuild not available; install VS 2022 first" }
-  & $msbuild $sln.FullName /restore /m /p:Configuration=Release /p:Platform=x64 /v:minimal
+  # FFmpeg headers/libs/dlls for Kinovea.Video.FFMpeg. Same pinned archive + SHA256 as upstream's
+  # Refs\get-dependencies.ps1, but extracted with Windows' built-in tar (no 7-Zip needed).
+  $ffRefs = Join-Path $sln.DirectoryName "Refs\FFmpeg"
+  if (-not (Test-Path (Join-Path $ffRefs "ffmpeg-*-full_build-shared\include"))) {
+    $dep = Get-Content (Join-Path $sln.DirectoryName "Refs\get-dependencies.ps1") -Raw
+    $url = [regex]::Match($dep, '\$url\s*=\s*"([^"]+)"').Groups[1].Value
+    $sha = [regex]::Match($dep, '\$expectedHash\s*=\s*"([^"]+)"').Groups[1].Value
+    $archive = Join-Path $env:TEMP (Split-Path $url -Leaf)
+    Invoke-WebRequest $url -OutFile $archive
+    if ((Get-FileHash $archive -Algorithm SHA256).Hash -ne $sha) { throw "FFmpeg archive checksum mismatch" }
+    New-Item -ItemType Directory -Force $ffRefs | Out-Null
+    tar -xf $archive -C $ffRefs
+    if ($LASTEXITCODE -ne 0) { throw "extracting $archive failed" }
+    Ok "Kinovea FFmpeg dependency in $ffRefs"
+  }
+  # Most Kinovea projects use packages.config, which plain /restore skips.
+  & $msbuild $sln.FullName /restore /p:RestorePackagesConfig=true /m /p:Configuration=Release /p:Platform=x64 /v:minimal
   if ($LASTEXITCODE -ne 0) { throw "Kinovea build failed" }
   $exe = Get-ChildItem kinovea-rink -Recurse -Filter Kinovea.exe | Where-Object { $_.FullName -match "Release" } | Select-Object -First 1
   if ($exe) { Ok "Kinovea built: $($exe.FullName)"; [Environment]::SetEnvironmentVariable("KINOVEA_EXE", $exe.FullName, "User") }

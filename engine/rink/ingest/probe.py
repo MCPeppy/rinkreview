@@ -83,7 +83,11 @@ def probe(path: str | Path) -> ProbeResult:
     a = next((s for s in info["streams"] if s.get("codec_type") == "audio"), None)
     data = [s for s in info["streams"] if s.get("codec_type") == "data"]
     fmt = info.get("format", {})
-    dur = float(fmt.get("duration") or v.get("duration") or 0.0)
+    # Media duration = longest audio/video stream. The container duration also covers the amf0
+    # data track, which on LiveBarn tracked files runs ~0.7 s past the last frame and would make
+    # chunk seams look like overlaps.
+    av = [float(s["duration"]) for s in (v, a) if s is not None and s.get("duration") not in (None, "N/A")]
+    dur = max(av) if av else float(fmt.get("duration") or 0.0)
     res = ProbeResult(
         path=path,
         width=int(v["width"]),

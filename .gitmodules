@@ -1,0 +1,3 @@
+[submodule "kinovea-rink"]
+	path = kinovea-rink
+	url = https://github.com/Kinovea/Kinovea.git

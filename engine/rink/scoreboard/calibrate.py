@@ -26,56 +26,73 @@ def grab_roi(video: str | Path, t: float, roi: tuple[int, int, int, int]) -> np.
     ff = shutil.which("ffmpeg")
     x0, y0, x1, y1 = roi
     cmd = [ff, "-v", "error", "-nostdin", "-ss", f"{t:.3f}", "-i", str(video), "-frames:v", "1",
-           "-vf", f"crop={x1 - x0}:{y1 - y0}:{x0}:{y0}", "-f", "image2pipe", "-vcodec", "png", "-"]
+           "-vf", f"format=bgr24,crop={x1 - x0}:{y1 - y0}:{x0}:{y0}",
+           "-f", "image2pipe", "-vcodec", "png", "-"]  # bgr24 before crop: exact size (see iter_roi_frames)
     r = subprocess.run(cmd, capture_output=True)
     if r.returncode != 0 or not r.stdout:
         raise RuntimeError(f"could not grab frame at {t}s: {r.stderr.decode(errors='replace')}")
     return cv2.imdecode(np.frombuffer(r.stdout, np.uint8), cv2.IMREAD_COLOR)
 
 
-def find_digit_boxes(roi_bgr: np.ndarray, min_h_frac: float = 0.12, max_aspect: float = 1.2) -> list[list[int]]:
+def find_digit_boxes(roi_bgr: np.ndarray, min_h_frac: float = 0.08, max_aspect: float = 1.2,
+                     digit_aspect: float = 0.45) -> list[list[int]]:
     """Blobs of lit segments merged into digit-sized boxes, sorted top-to-bottom, left-to-right."""
     import cv2
 
     b = binarize(roi_bgr)
     h = b.shape[0]
-    # merge a digit's separate segments: close small gaps, mostly vertically
-    k = max(3, h // 40)
+    # merge a digit's separate segments: close small gaps, mostly vertically (kept small so the
+    # clock colon doesn't bridge two digits)
+    k = max(2, h // 60)
     m = cv2.morphologyEx(b, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_RECT, (k, k * 2)))
     n, _, stats, _ = cv2.connectedComponentsWithStats(m, connectivity=8)
     boxes = []
     for i in range(1, n):
         x, y, w, hh, area = stats[i]
-        if hh < h * min_h_frac or w > hh * max_aspect or area < 10:
+        # w < 3: one-pixel slivers (board edges, glare lines), never a segment
+        if hh < h * min_h_frac or w > hh * max_aspect or w < 3 or area < 10:
             continue
         # a lone "1" is narrow: widen it to the typical digit width later
         boxes.append([int(x), int(y), int(w), int(hh)])
     if not boxes:
         return []
-    # A glyph's blob only spans its lit segments ("1" is narrow and short, "7" has no bottom),
-    # so normalize every box to the full digit cell: max width (right-aligned, since the
-    # right segments b/c are lit in every digit but 5/6) and max height.
-    W = max(bx[2] for bx in boxes)
-    H = max(bx[3] for bx in boxes)
+    # A glyph's blob only spans its lit segments, so grow every box to its full digit cell.
+    # Fields can differ in size (a small period digit), so cells are sized from blobs of
+    # similar height, never from the whole board. Widths are right-aligned: the right segments
+    # b/c are lit in every digit but 5/6.
+    # A lone "1" (narrow blob) only spans b+c, ~78% of the cell height with no a/d: size it
+    # from a wider digit up to 1.4x its height, else from that ratio, and center it vertically.
+    one_ratio = 0.78
+    wide = [bx[:] for bx in boxes if bx[2] >= 0.35 * bx[3]]
+    out = []
+    for x, y, w, hh in boxes:
+        if w >= 0.35 * hh:
+            refs = [r for r in wide if 0.85 * hh <= r[3] <= 1.18 * hh]
+            H = max(r[3] for r in refs)
+            W = max(r[2] for r in refs)
+            if hh < H:  # e.g. a "7" or "4" without the bottom segment: align with the nearest full digit's top
+                y = min((r for r in refs if r[3] == H), key=lambda r: abs(r[0] - x))[1]
+        else:
+            refs = [r for r in wide if hh <= r[3] <= 1.4 * hh]
+            if refs:
+                ref = max(refs, key=lambda r: r[3])
+                H, W = ref[3], ref[2]
+            else:
+                H = int(round(hh / one_ratio))
+                W = int(round(digit_aspect * H))
+            y = max(0, int(round(y + hh / 2 - H / 2)))
+        W = max(W, w)
+        out.append([max(0, x + w - W), y, W, H])
+    # order: rows top-to-bottom, then left-to-right
     rows: list[list[list[int]]] = []
-    for bx in sorted(boxes, key=lambda b_: b_[1] + b_[3] / 2):
+    for bx in sorted(out, key=lambda b_: b_[1] + b_[3] / 2):
         for row in rows:
             r0 = row[0]
-            if abs((r0[1] + r0[3] / 2) - (bx[1] + bx[3] / 2)) < H * 0.5:
+            if abs((r0[1] + r0[3] / 2) - (bx[1] + bx[3] / 2)) < 0.5 * min(r0[3], bx[3]):
                 row.append(bx)
                 break
         else:
             rows.append([bx])
-    for row in rows:
-        full = [bx for bx in row if bx[3] >= 0.9 * H]
-        top = min(bx[1] for bx in full) if full else None
-        for bx in row:
-            if bx[2] < W:
-                bx[0] = max(0, bx[0] + bx[2] - W)
-                bx[2] = W
-            if bx[3] < H:
-                bx[1] = top if top is not None else max(0, int(round(bx[1] + bx[3] / 2 - H / 2)))
-                bx[3] = H
     return [bx for row in rows for bx in sorted(row, key=lambda b_: b_[0])]
 
 

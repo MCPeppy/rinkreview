@@ -169,3 +169,28 @@ def test_calibrate_finds_boxes_and_assign_round_trips(tmp_path):
     assert (r2.period, sb.format_clock(r2.clock_s), r2.home, r2.away) == (2, "12:34", 3, 5)
     cal.write_debug(tmp_path, img, boxes)
     assert (tmp_path / "overlay.png").exists()
+
+
+def test_odd_roi_frames_do_not_drift(tmp_path):
+    """An odd-sized ROI on a yuv420p video must come out exactly w x h, every frame (no row drift)."""
+    import shutil
+    import subprocess
+
+    from rink.scoreboard import calibrate as cal
+
+    if not shutil.which("ffmpeg"):
+        pytest.skip("ffmpeg not on PATH")
+    vid = tmp_path / "t.mp4"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "smptehdbars=s=96x64:r=10:d=6",
+                    "-pix_fmt", "yuv420p", "-c:v", "libx264", "-qp", "0", str(vid)], check=True)
+    roi = (11, 7, 60, 40)  # 49 x 33, odd offsets and sizes
+    frames = list(sb.iter_roi_frames(vid, roi, fps=1.0))
+    assert len(frames) >= 5
+    for t, img in frames:
+        assert img.shape == (33, 49, 3)
+    # static source: every frame must be identical (a size mismatch shifts a row per frame)
+    assert np.abs(frames[0][1].astype(int) - frames[4][1].astype(int)).mean() < 3
+    t4, f4 = frames[4]
+    g4 = cal.grab_roi(vid, t4, roi)
+    assert g4.shape == f4.shape
+    assert np.abs(g4.astype(int) - f4.astype(int)).mean() < 3

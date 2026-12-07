@@ -99,7 +99,11 @@ def proxy_cmd(inputs: list[ProxyInput], dst: Path, *, fps: int = 30, gop: int = 
             parts.append(f"[{i}:a:0]atrim=start={t0:.4f}{end},asetpts=PTS-STARTPTS,aresample=async=1[a{i}]")
             labels.append(f"[a{i}]")
     n = len(inputs)
-    parts.append("".join(labels) + f"concat=n={n}:v=1:a={1 if with_audio else 0}" + ("[v][a]" if with_audio else "[v]"))
+    # concat starts each segment where the previous one's longest stream ended, so a video
+    # segment a frame shorter than its audio leaves a one-frame hole at the seam. A second fps
+    # pass after concat fills it (duplicates the last frame) and keeps the proxy truly constant-fps.
+    parts.append("".join(labels) + f"concat=n={n}:v=1:a={1 if with_audio else 0}" + ("[vc][a]" if with_audio else "[vc]"))
+    parts.append(f"[vc]fps={fps}[v]")
     cmd += ["-filter_complex", ";".join(parts), "-map", "[v]"]
     if with_audio:
         cmd += ["-map", "[a]", "-c:a", "aac", "-b:a", "128k"]

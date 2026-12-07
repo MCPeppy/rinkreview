@@ -1,15 +1,97 @@
 {
   "rink_id": "chisago_lakes_main",
-  "pano_size": [3840, 1536],
+  "pano_size": [
+    3840,
+    1536
+  ],
   "landmarks": [],
-  "mapping": {"type": "tps", "params_path": "rinks/chisago_lakes_main.tps.npz"},
-  "polygons": {"ice": [], "bench_home": [], "bench_away": [], "penalty_box": []},
+  "mapping": {
+    "type": "tps",
+    "params_path": "rinks/chisago_lakes_main.tps.npz"
+  },
+  "polygons": {
+    "ice": [],
+    "bench_home": [],
+    "bench_away": [],
+    "penalty_box": []
+  },
   "scoreboard": {
-    "roi": [1718, 265, 2016, 438],
+    "roi": [
+      1718,
+      265,
+      2016,
+      438
+    ],
     "layout": "home_clock_guest_v1",
     "skew": 0.0,
-    "_todo": "digit boxes [x,y,w,h] relative to the ROI are measured on Shockwave from a real frame (rink scoreboard-calibrate, M1)",
-    "fields": {"clock": [], "period": [], "home": [], "away": []}
+    "fields": {
+      "clock": [
+        [
+          118,
+          10,
+          14,
+          32
+        ],
+        [
+          134,
+          10,
+          14,
+          32
+        ],
+        [
+          158,
+          10,
+          14,
+          32
+        ],
+        [
+          175,
+          10,
+          14,
+          32
+        ]
+      ],
+      "period": [
+        [
+          163,
+          60,
+          9,
+          21
+        ]
+      ],
+      "home": [
+        [
+          59,
+          42,
+          13,
+          32
+        ],
+        [
+          74,
+          42,
+          13,
+          32
+        ]
+      ],
+      "away": [
+        [
+          217,
+          48,
+          13,
+          32
+        ],
+        [
+          232,
+          48,
+          13,
+          32
+        ]
+      ]
+    },
+    "_note": "period box nudged 2 px left of the finder result: the period 1 is a 4 px stroke and the finder right-aligned it past the stroke"
   },
-  "zones": {"blue_line_left_ft": 75, "blue_line_right_ft": 125}
+  "zones": {
+    "blue_line_left_ft": 75,
+    "blue_line_right_ft": 125
+  }
 }
