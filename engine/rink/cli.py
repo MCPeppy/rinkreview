@@ -159,6 +159,14 @@ def clock(game: str, gt: Optional[float] = typer.Option(None), at: Optional[str]
 
 
 @app.command()
+def ui() -> None:
+    """Open the RinkReview desktop window."""
+    from .gui import main
+
+    main()
+
+
+@app.command()
 def undo(game: str) -> None:
     """Undo the last change to game.json (logged)."""
     e = _store(game).undo()

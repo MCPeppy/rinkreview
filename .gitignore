@@ -9,3 +9,5 @@ __pycache__/
 .pytest_cache/
 kinovea-rink/**/bin/
 kinovea-rink/**/obj/
+dist/
+build/

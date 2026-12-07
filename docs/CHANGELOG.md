@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-07: desktop window (RinkReview.exe)
+
+- `rink.gui` (tkinter) + `rink.ui_model`: games list, New game… (pick the LiveBarn folder → ingest), Read
+  scoreboard, Re-sync, Rebuild videos, Adjust tracked sync (human override, undoable), Undo last change,
+  Open in Kinovea (pano + tracked proxies), Open folder, Check setup, and "Find a moment" (`P2 4:31` or a
+  game time → period clock and position in each review video). Long steps run in the background with a log.
+- `scripts/build-exe.ps1` builds `dist\RinkReview\RinkReview.exe` with PyInstaller and adds a Desktop shortcut.
+  The exe finds the repo it sits in, so keep it inside the repo folder. Also `uv run rink ui`.
+
 ## 2026-12-07: M0 setup + M1 run on Shockwave
 
 Reference game `2026-12-06_chisago_main`: `pytest -m reference` 6/6 pass, unit tests 40 pass, `rink doctor` clean.

@@ -15,6 +15,9 @@ dependencies = [
 [project.scripts]
 rink = "rink.cli:app"
 
+[project.gui-scripts]
+rink-ui = "rink.gui:main"
+
 [dependency-groups]
 dev = ["pytest>=8"]
 
