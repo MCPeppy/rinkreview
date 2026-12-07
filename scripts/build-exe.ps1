@@ -11,10 +11,11 @@
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
 Set-Location $Root
-uv sync
+uv sync --inexact   # plain `uv sync` would uninstall the CUDA torch that setup.ps1 -Gpu adds
 uv run --with "pyinstaller>=6.10" pyinstaller --noconfirm --clean --windowed --name RinkReview `
   --distpath dist --workpath build\pyinstaller --specpath build `
   --collect-submodules rink --hidden-import scipy.signal `
+  --exclude-module torch `
   scripts\rinkreview_ui.py
 if ($LASTEXITCODE -ne 0) { throw "PyInstaller failed" }
 $exe = Join-Path $Root "dist\RinkReview\RinkReview.exe"
