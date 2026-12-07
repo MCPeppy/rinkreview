@@ -1,0 +1,11 @@
+games/
+*.mp4
+*.mov
+*.mkv
+!engine/tests/fixtures/**/*.mp4
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+kinovea-rink/**/bin/
+kinovea-rink/**/obj/

@@ -1,0 +1,19 @@
+# Workspace root so `uv run rink ...` and `uv run pytest engine/tests` work from the repo root.
+[project]
+name = "rinkreview"
+version = "0.1.0"
+requires-python = ">=3.11,<3.12"
+dependencies = ["rink"]
+
+[tool.uv.sources]
+rink = { workspace = true }
+
+[tool.uv.workspace]
+members = ["engine"]
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[tool.uv]
+package = false
+

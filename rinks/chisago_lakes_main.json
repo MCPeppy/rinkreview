@@ -1,0 +1,15 @@
+{
+  "rink_id": "chisago_lakes_main",
+  "pano_size": [3840, 1536],
+  "landmarks": [],
+  "mapping": {"type": "tps", "params_path": "rinks/chisago_lakes_main.tps.npz"},
+  "polygons": {"ice": [], "bench_home": [], "bench_away": [], "penalty_box": []},
+  "scoreboard": {
+    "roi": [1718, 265, 2016, 438],
+    "layout": "home_clock_guest_v1",
+    "skew": 0.0,
+    "_todo": "digit boxes [x,y,w,h] relative to the ROI are measured on Shockwave from a real frame (rink scoreboard-calibrate, M1)",
+    "fields": {"clock": [], "period": [], "home": [], "away": []}
+  },
+  "zones": {"blue_line_left_ft": 75, "blue_line_right_ft": 125}
+}

@@ -1,0 +1,11 @@
+- {code: stick_on_ice,  key: "1", label: "Stick on ice"}
+- {code: head_up,       key: "2", label: "Head up / shoulder check"}
+- {code: gap_control,   key: "3", label: "Gap control"}
+- {code: backcheck,     key: "4", label: "Backcheck"}
+- {code: net_front,     key: "5", label: "Net-front"}
+- {code: breakout_sup,  key: "6", label: "Breakout support"}
+- {code: puck_protect,  key: "7", label: "Puck protection"}
+- {code: compete,       key: "8", label: "Compete / battle"}
+- {code: positioning,   key: "9", label: "Positioning"}
+- {code: highlight,     key: "0", label: "Highlight"}
+ratings: {good: "G", work_on: "W", fav: "F"}
